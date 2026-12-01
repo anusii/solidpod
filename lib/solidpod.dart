@@ -253,8 +253,10 @@ export 'src/solid/utils/permission.dart' show genAclTurtle;
 
 /// Functions to upload, download, and delete large file from a Solid server
 
-export 'src/solid/utils/large_file_helper.dart'
-    show readLargeFile, readLargeFileAsBytes, writeLargeFile, deleteLargeFile;
+export 'src/solid/read_large_file.dart'
+    show readLargeFile, readLargeFileAsBytes;
+export 'src/solid/write_large_file.dart' show writeLargeFile;
+export 'src/solid/delete_large_file.dart' show deleteLargeFile;
 
 /// Helper for downloading multiple files/directories as a zip archive
 
