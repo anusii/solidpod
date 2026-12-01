@@ -145,7 +145,12 @@ class NotificationPairOutbox {
     if (raw.trim().isEmpty) return const [];
 
     final wrapper = _unwrap(raw);
-    final plain = decryptData(wrapper.data, pairKey, wrapper.iv);
+    final plain = decryptData(
+      wrapper.data,
+      pairKey,
+      wrapper.iv,
+      mode: AESMode.sic,
+    );
     final json = jsonDecode(plain) as Map<String, dynamic>;
     return (json['notifications'] as List? ?? const [])
         .map((e) => PodNotification.fromJson(e as Map<String, dynamic>))
@@ -177,7 +182,7 @@ class NotificationPairOutbox {
     });
 
     final iv = genRandIV();
-    final ciphertext = encryptData(body, pairKey, iv);
+    final ciphertext = encryptData(body, pairKey, iv, mode: AESMode.sic);
 
     // PUT (replaceIfExist: true) so the same file is overwritten in
     // place rather than a new file being created beside it.

@@ -152,6 +152,7 @@ class IndividualKeyManager {
           record.encKeyBase64,
           masterKey,
           IV.fromBase64(record.ivBase64),
+          mode: AESMode.sic,
         ),
       );
       _indKeyMap![resourceUrl] = record;
@@ -207,7 +208,12 @@ class IndividualKeyManager {
         );
 
         final iv = genRandIV();
-        final encIndKey = encryptData(entry.value.base64, masterKey, iv);
+        final encIndKey = encryptData(
+          entry.value.base64,
+          masterKey,
+          iv,
+          mode: AESMode.sic,
+        );
 
         _indKeyMap![resourceUrl] = IndKeyRecord(
           resourcePath: resourcePath,
@@ -289,7 +295,12 @@ class IndividualKeyManager {
         assert(indKey != null);
 
         record.ivBase64 = iv.base64;
-        record.encKeyBase64 = encryptData(indKey!.base64, newMasterKey, iv);
+        record.encKeyBase64 = encryptData(
+          indKey!.base64,
+          newMasterKey,
+          iv,
+          mode: AESMode.sic,
+        );
 
         _indKeyMap![resourceUrl] = record;
       }

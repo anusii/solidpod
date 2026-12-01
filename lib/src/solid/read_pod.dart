@@ -142,6 +142,7 @@ Future<String> readPod(
     String? ivStr = map[getPredicateUrl(ivPred)];
     String? encDataStr = map[getPredicateUrl(encDataPred)];
     String? inheritKeyPath = map[getPredicateUrl(inheritKeyPred)];
+    String? encVersion = map[getPredicateUrl(encVersionPred)];
 
     // Plaintext turtle
 
@@ -166,7 +167,12 @@ Future<String> readPod(
       throw Exception('No encryption key found for $fileUrl');
     }
 
-    return decryptData(encDataStr, encKey, IV.fromBase64(ivStr));
+    return decryptData(
+      encDataStr,
+      encKey,
+      IV.fromBase64(ivStr),
+      mode: encVersion == null ? AESMode.sic : AESMode.gcm,
+    );
   } on Object catch (e, trace) {
     debugPrint(e.toString());
     debugPrint(trace.toString());

@@ -314,7 +314,12 @@ IndKeyRecord? _recordFor(Map<String, IndKeyRecord> records, String fileUrl) {
 // Decrypt an individual key from its record using the master key.
 
 Key _decryptIndKey(IndKeyRecord record, Key masterKey) => Key.fromBase64(
-  decryptData(record.encKeyBase64, masterKey, IV.fromBase64(record.ivBase64)),
+  decryptData(
+    record.encKeyBase64,
+    masterKey,
+    IV.fromBase64(record.ivBase64),
+    mode: AESMode.sic,
+  ),
 );
 
 // Result of reading one profile file: the (decrypted) turtle content and
@@ -384,7 +389,12 @@ Future<_FileRead> _readProfileFile(
 
   try {
     final indKey = _decryptIndKey(record, key.masterKey);
-    final plaintext = decryptData(encDataStr, indKey, IV.fromBase64(ivStr));
+    final plaintext = decryptData(
+      encDataStr,
+      indKey,
+      IV.fromBase64(ivStr),
+      mode: AESMode.sic,
+    );
     return _FileRead(plaintext, true);
   } on Object catch (e) {
     debugPrint('[crossAppProfile] failed to decrypt "$fileUrl": $e');
@@ -583,7 +593,12 @@ Future<void> writeAppProfile(
     final relPath = await extractResourcePathFromUrl(fileUrl);
     indKeys[fileUrl] = IndKeyRecord(
       resourcePath: relPath,
-      encKeyBase64: encryptData(indKey.base64, key!.masterKey, iv),
+      encKeyBase64: encryptData(
+        indKey.base64,
+        key!.masterKey,
+        iv,
+        mode: AESMode.sic,
+      ),
       ivBase64: iv.base64,
     );
     indKeysChanged = true;
