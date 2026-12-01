@@ -25,21 +25,21 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 ///
-/// Authors: Anushka Vidanage
+/// Authors: Anushka Vidanage, Dawei Chen
 
 library;
 
 import 'package:encrypter_plus/encrypter_plus.dart';
 
+// 20261201 dc: the previous default mode SIC/CTR is vulnerable to bit-flipping
+// attacks etc., change it to GCM mode instead.
+// See https://en.wikipedia.org/wiki/Block_cipher_mode_of_operation#Counter_(CTR)
+// AND #Galois/counter_(GCM)
+
 /// Encrypt data using AES with the specified key
-String encryptData(String data, Key key, IV iv, {AESMode mode = AESMode.sic}) =>
+String encryptData(String data, Key key, IV iv, {AESMode mode = AESMode.gcm}) =>
     Encrypter(AES(key, mode: mode)).encrypt(data, iv: iv).base64;
 
 /// Decrypt a ciphertext value
-String decryptData(
-  String encData,
-  Key key,
-  IV iv, {
-  AESMode mode = AESMode.sic,
-}) =>
+String decryptData(String encData, Key key, IV iv, {required AESMode mode}) =>
     Encrypter(AES(key, mode: mode)).decrypt(Encrypted.from64(encData), iv: iv);
