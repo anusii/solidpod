@@ -123,6 +123,9 @@ enum SIIPredicate {
   /// AES encrypted RSA private key
   privateKey('privateKey'),
 
+  /// Encryption scheme version
+  encryptionVersion('encryptionVersion'),
+
   /// Verification code of the security key
   securityKeyCheck('securityKeyCheck'),
 

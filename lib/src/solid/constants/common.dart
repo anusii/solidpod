@@ -83,6 +83,7 @@ const String pubKeyPred = 'pubKey';
 const String encKeyPred = 'encKey'; // verification key of the master key
 const String saltPred = 'salt'; // salt for the key-derivation function
 const String keyVersionPred = 'keyVersion'; // key-derivation scheme version
+const String encVersionPred = 'encVersion'; // content encryption scheme version
 const String pathPred = 'path';
 const String accessListPred = 'accessList';
 const String filePathListPred = 'filePathList';
@@ -102,6 +103,10 @@ const String agentClassPred = 'agentClass';
 // const String noteTitlePred = 'noteTitle';
 // const String encNoteContentPred = 'encNoteContent';
 // const String noteFileNamePrefix = 'note-';
+
+// Content encryption versions
+const String encVersion2 =
+    'v2'; // v2: AES GCM, v1 (encVersionPred omitted): AES SIC/CTR
 
 /// ACL file map strings
 const String permStr = 'permissions';
