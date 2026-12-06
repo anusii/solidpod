@@ -69,9 +69,9 @@ Uint8List _buildAad(int chunkIndex, bool isLast) {
   return aad.buffer.asUint8List();
 }
 
-// Encrypts a single chunk; returns Base64(ciphertext + 16-byte GCM tag)
+// Encrypts a single chunk; returns Bytes (ciphertext + 16-byte GCM tag)
 // `encrypter.encryptBytes` appends the 16-byte GCM tag automatically
-String encryptChunk({
+Uint8List encryptChunk({
   required Encrypter encrypter,
   required IV baseIv,
   required int chunkIndex,
@@ -83,7 +83,7 @@ String encryptChunk({
       iv: _deriveChunkIv(baseIv, chunkIndex),
       associatedData: _buildAad(chunkIndex, isLast),
     )
-    .base64;
+    .bytes;
 
 // Decrypts a chunk and verifies its 16-byte GCM tag & AAD
 // `encrypter.decryptBytes` throws `InvalidCipherTextException`

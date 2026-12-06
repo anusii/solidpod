@@ -282,7 +282,7 @@ Future<void> _send({
       if (encrypter != null) ...{
         SIIPredicate.encryptionKey.uriRef: encKey!.base64,
         SIIPredicate.ivB64.uriRef: baseIv.base64,
-        SIIPredicate.encryptionKey.uriRef: encVersion2,
+        SIIPredicate.encryptionVersion.uriRef: encVersion2,
       },
     },
   };
