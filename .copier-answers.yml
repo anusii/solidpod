@@ -1,0 +1,35 @@
+# Changes here will be overwritten by Copier. Change a value with
+# `copier update --data key=value` or by editing it here and running
+# `copier update`.
+_commit: v0.8.14
+_src_path: gh:gjwgit/fluttertmpl
+kind: package
+android: false
+app: solidpod
+owner: anusii
+publisher: Software Innovation Institute ANU
+copyright: 2024-2025, Software Innovation Institute, ANU
+name: Solid Pod
+summary: Support access to private data from PODs on Solid servers
+comment: Flutter package for access to private data on Solid servers
+keywords:
+- solid
+- pod
+- privacy
+- flutter
+categories: []
+install:
+  folder: /var/www/html/web/installers/
+  host: solidcommunity.au
+  prod: true
+  url: https://solidcommunity.au/installers/
+stores: {}
+build: {}
+deb: {}
+snap: {}
+flatpak: null
+windows: {}
+description: |
+  A package to support access to your Data Vault hosted on a Solid
+  Server, implemented by the ANU Software Innovation Institute
+  supporting the Australian Solid Community.
