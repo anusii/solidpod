@@ -7,8 +7,8 @@ kind: package
 android: false
 app: solidpod
 owner: anusii
-publisher: Software Innovation Institute ANU
-copyright: 2024-2025, Software Innovation Institute, ANU
+publisher: Software Innovation Institute
+copyright: 2024-2026, Software Innovation Institute
 name: Solid Pod
 summary: Support access to private data from PODs on Solid servers
 comment: Flutter package for access to private data on Solid servers
@@ -16,6 +16,7 @@ keywords:
 - solid
 - pod
 - privacy
+- sovereignty
 - flutter
 categories: []
 install:
@@ -31,5 +32,5 @@ flatpak: null
 windows: {}
 description: |
   A package to support access to your Data Vault hosted on a Solid
-  Server, implemented by the ANU Software Innovation Institute
+  Server, implemented by the Software Innovation Institute
   supporting the Australian Solid Community.
