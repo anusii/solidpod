@@ -72,12 +72,12 @@ Three call sites, plus knock-on changes.
 
 ## Effort
 
-| Package      | Work                                                                      | Size                                  |
-|--------------|---------------------------------------------------------------------------|---------------------------------------|
-| solidui      | nothing                                                                   | none                                  |
-| solidpod     | swap one function, update pubspec                                         | ~10 lines, under 1 hour               |
-| solid_auth   | keygen, JWK helper, own `KeyPair` type, test, pubspec, README, major bump | ~60-80 lines, half a day plus testing |
-| gurriny apps | remove dependency and web asset entries                                   | trivial                               |
+- **solidui**: nothing; none.
+- **solidpod**: swap one function, update pubspec; ~10 lines, under 1
+  hour.
+- **solid_auth**: keygen, JWK helper, own `KeyPair` type, test,
+  pubspec, README, major bump; ~60-80 lines, half a day plus testing.
+- **gurriny apps**: remove dependency and web asset entries; trivial.
 
 ## Recommendation
 
