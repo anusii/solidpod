@@ -1,8 +1,8 @@
-/// SolidPod library to support privacy first data store on Solid Servers
+/// Support access to private data from PODs on Solid servers
 ///
-// Time-stamp: <Wednesday 2025-09-17 09:19:35 +1000 Graham Williams>
+// Time-stamp: <>
 ///
-/// Copyright (C) 2025, Software Innovation Institute ANU
+/// Copyright (C) 2024-2025, Software Innovation Institute, ANU
 ///
 /// Licensed under the MIT License (the "License").
 ///
