@@ -3,8 +3,8 @@
 // Runs without a live Pod: name validation, path helpers and the AES
 // round trip, none of which touch the network.
 
-import 'package:flutter_test/flutter_test.dart';
 import 'package:encrypter_plus/encrypter_plus.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 import 'package:solidpod/src/solid/utils/data_encryption.dart';
 import 'package:solidpod/src/solid/utils/misc.dart';
