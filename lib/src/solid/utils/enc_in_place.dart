@@ -65,6 +65,7 @@ Future<String> getEncTTLStr({
       solidTermsNS.ns.withAttr(ivPred): iv.base64,
       solidTermsNS.ns.withAttr(inheritKeyPred): ?inheritKeyFrom,
       solidTermsNS.ns.withAttr(encDataPred): encryptData(fileContent, key, iv),
+      solidTermsNS.ns.withAttr(encVersionPred): encVersion2,
     },
   };
 
@@ -99,7 +100,7 @@ Future<String> getEncTTLStrWithRandomIV({
 /// solidpod-encrypted document. Used by the in-place sharing-lifecycle
 /// helpers below to recover the ciphertext alongside its IV in one pass.
 
-({String iv, String encData})? _extractEncFields(
+({String iv, String encData, String? encVersion})? _extractEncFields(
   String rawTtl,
   String fileUrl,
 ) {
@@ -113,12 +114,16 @@ Future<String> getEncTTLStrWithRandomIV({
 
   final ivKey = getPredicateUrl(ivPred);
   final encKey = getPredicateUrl(encDataPred);
+  final encVersion = getPredicateUrl(encVersionPred);
 
-  ({String iv, String encData})? pickFrom(Map<String, dynamic> m) {
+  ({String iv, String encData, String? encVersion})? pickFrom(
+    Map<String, dynamic> m,
+  ) {
     final iv = m[ivKey];
     final enc = m[encKey];
+    final encV = m.containsKey(encVersion) ? m[encVersion] as String : null;
     if (iv is String && enc is String) {
-      return (iv: iv, encData: enc);
+      return (iv: iv, encData: enc, encVersion: encV);
     }
     return null;
   }
@@ -200,7 +205,12 @@ Future<void> decryptFileInPlace(
     );
   }
 
-  var plaintext = decryptData(encMap.encData, indKey, IV.fromBase64(encMap.iv));
+  var plaintext = decryptData(
+    encMap.encData,
+    indKey,
+    IV.fromBase64(encMap.iv),
+    mode: encMap.encVersion == null ? AESMode.sic : AESMode.gcm,
+  );
 
   // Allow the host app to strip an additional application-level
   // encryption layer before the file is exposed publicly.

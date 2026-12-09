@@ -9,9 +9,10 @@ utilised by the flutter version_widget package.
 
 Visit the package at [pub.dev](https://pub.dev/packages/solidpod).
 
-## 2.0
+## 2.x
 
 + Dialogs now use material_ui, needs a material_ui app [2.0.0 20261121 gjw]
++ Enhance security of writePod and writeLargeFile [2.1.0 20261209 dc]
 
 ## 1.1
 

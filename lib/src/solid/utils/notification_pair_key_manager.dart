@@ -125,7 +125,7 @@ class NotificationPairKeyManager {
     final partner = (json['partnerWebId'] as String?) ?? partnerWebId;
 
     final masterKey = await KeyManager.getMasterKey();
-    final keyBase64 = decryptData(encKey, masterKey, iv);
+    final keyBase64 = decryptData(encKey, masterKey, iv, mode: AESMode.sic);
     return NotificationPairKey(
       key: Key.fromBase64(keyBase64),
       partnerWebId: partner,
@@ -142,7 +142,12 @@ class NotificationPairKeyManager {
   }) async {
     final masterKey = await KeyManager.getMasterKey();
     final iv = genRandIV();
-    final encKey = encryptData(pairKey.base64, masterKey, iv);
+    final encKey = encryptData(
+      pairKey.base64,
+      masterKey,
+      iv,
+      mode: AESMode.sic,
+    );
     final url = await localKeyUrlFor(partnerWebId);
     final body = jsonEncode({
       'iv': iv.base64,
