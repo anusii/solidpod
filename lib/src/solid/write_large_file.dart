@@ -63,7 +63,7 @@ import 'package:solidpod/src/solid/write_pod.dart' show writePod;
 /// Send a large local file with path [localFilePath] to a remote POD server
 /// using name [remoteFilePath] (relative to appname/data directory),
 /// encrypt the file content if [encrypted] is true.
-/// File content is stored in chunks of size [chunkSize] on the server.
+/// File content is stored in chunks of size [chunkSize] (bytes) on the server.
 ///
 /// By default the file is written to the current user's own POD. To write to
 /// the POD of another owner (e.g. a note or community POD shared with the
@@ -113,7 +113,7 @@ Future<void> writeLargeFile({
 /// Send [bytes] in memory to a remote POD server
 /// using name [remoteFilePath] (relative to appname/data directory),
 /// encrypt the file content if [encrypted] is true.
-/// Data is stored in chunks of size [chunkSize] on the server.
+/// Data is stored in chunks of size [chunkSize] (bytes) on the server.
 ///
 /// By default the file is written to the current user's own POD. To write to
 /// the POD of another owner (e.g. a note or community POD shared with the
