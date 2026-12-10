@@ -255,7 +255,8 @@ export 'src/solid/utils/permission.dart' show genAclTurtle;
 
 export 'src/solid/read_large_file.dart'
     show readLargeFile, readLargeFileAsBytes;
-export 'src/solid/write_large_file.dart' show writeLargeFile;
+export 'src/solid/write_large_file.dart'
+    show writeLargeFile, writeLargeFileFromBytes;
 export 'src/solid/delete_large_file.dart' show deleteLargeFile;
 
 /// Helper for downloading multiple files/directories as a zip archive
