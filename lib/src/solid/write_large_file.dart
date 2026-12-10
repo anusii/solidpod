@@ -60,9 +60,10 @@ import 'package:solidpod/src/solid/write_external_pod.dart'
     show writeExternalPod;
 import 'package:solidpod/src/solid/write_pod.dart' show writePod;
 
-/// Send a large local file with path [localFilePath] to a remote server
+/// Send a large local file with path [localFilePath] to a remote POD server
 /// using name [remoteFilePath] (relative to appname/data directory),
 /// encrypt the file content if [encrypted] is true.
+/// File content is stored in chunks of size [chunkSize] on the server.
 ///
 /// By default the file is written to the current user's own POD. To write to
 /// the POD of another owner (e.g. a note or community POD shared with the
@@ -87,12 +88,63 @@ Future<void> writeLargeFile({
   bool isPodRelativePath = false,
   void Function(int, int)? onProgress,
   bool encrypted = true,
+  int chunkSize = 2 * 1024 * 1024,
 }) async {
   final file = File(localFilePath);
   final totalBytes = file.lengthSync();
   await _send(
     dataStream: file.openRead(),
     remoteFilePath: remoteFilePath,
+    chunkSize: chunkSize,
+    totalBytes: totalBytes,
+    ownerWebId: ownerWebId,
+    inheritKeyFrom: inheritKeyFrom,
+    createAcl: createAcl,
+    isPodRelativePath: isPodRelativePath,
+    onProgress: (sent, total) {
+      if (onProgress != null) {
+        onProgress(sent, total!);
+      }
+    },
+    shouldEncrypt: encrypted,
+  );
+}
+
+/// Send [bytes] in memory to a remote POD server
+/// using name [remoteFilePath] (relative to appname/data directory),
+/// encrypt the file content if [encrypted] is true.
+/// Data is stored in chunks of size [chunkSize] on the server.
+///
+/// By default the file is written to the current user's own POD. To write to
+/// the POD of another owner (e.g. a note or community POD shared with the
+/// user), provide that owner's WebID via [ownerWebId]. This mirrors the
+/// [ownerWebId] parameter of [readLargeFile] and the [fileOwnerWebId]
+/// parameter of [writeExternalPod]. When writing to an external POD with
+/// encryption, [inheritKeyFrom] must point to a directorwith path [localFilePath]y whose encryption
+/// key is shared with the user (the same contract as [writeExternalPod]),
+/// otherwise the per-file encryption key would be stored unencrypted.
+///
+/// Set [isPodRelativePath] to true when [remoteFilePath] is relative to the
+/// POD root (e.g. `demopod/data/file.pdf`) rather than the current app's data
+/// directory. This is required to write a large file to a POD whose
+/// application directory differs from the current app (for instance when the
+/// destination URL supplied by the user names a different app).
+Future<void> writeLargeFileFromBytes({
+  required List<int> bytes,
+  required String remoteFilePath,
+  String? ownerWebId,
+  String? inheritKeyFrom,
+  bool createAcl = true,
+  bool isPodRelativePath = false,
+  void Function(int, int)? onProgress,
+  bool encrypted = true,
+  int chunkSize = 2 * 1024 * 1024,
+}) async {
+  final totalBytes = bytes.length;
+  await _send(
+    dataStream: Stream<List<int>>.value(bytes),
+    remoteFilePath: remoteFilePath,
+    chunkSize: chunkSize,
     totalBytes: totalBytes,
     ownerWebId: ownerWebId,
     inheritKeyFrom: inheritKeyFrom,
@@ -118,6 +170,7 @@ Future<void> writeLargeFile({
 Future<void> _send({
   required Stream<List<int>> dataStream,
   required String remoteFilePath,
+  required int chunkSize,
   int? totalBytes,
   String? ownerWebId,
   String? inheritKeyFrom,
@@ -126,6 +179,11 @@ Future<void> _send({
   void Function(int, int?)? onProgress,
   bool shouldEncrypt = true,
 }) async {
+  assert(
+    chunkSize >= 64 * 1024,
+    'Chunk size should be greater than or equal to 64KB (64 * 1024 bytes)',
+  );
+
   if (onProgress != null) {
     assert(
       totalBytes != null,
@@ -214,7 +272,7 @@ Future<void> _send({
   var chunkId = 0;
   final chunkUrls = <String>[];
   var sentBytes = 0;
-  final chunks = _getChunkStream(dataStream);
+  final chunks = _getChunkStream(dataStream, chunkSize: chunkSize);
   Uint8List? lastChunk;
 
   await for (final chunk in chunks) {
