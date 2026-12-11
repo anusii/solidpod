@@ -11,7 +11,7 @@ Visit the package at [pub.dev](https://pub.dev/packages/solidpod).
 
 ## 2.1
 
-+ Keep keys added on other devices, merge key file changes [2.1.1 20261212 gjw]
++ Keep keys added on other devices, merge key file changes [2.1.2 20261212 gjw]
 + Check a key folder exists once a session, not each write [2.1.1 20261212 gjw]
 + Encrypt and write files ten times faster, same format [2.1.1 20261212 gjw]
 + Enhance security of writePod and writeLargeFile [2.1.0 20261209 dc]
