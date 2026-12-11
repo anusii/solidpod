@@ -55,6 +55,8 @@ import 'package:solidpod/src/solid/utils/authdata_manager.dart';
 import 'package:solidpod/src/solid/utils/exceptions.dart';
 import 'package:solidpod/src/solid/utils/individual_key_manager.dart';
 import 'package:solidpod/src/solid/utils/key_helper.dart';
+import 'package:solidpod/src/solid/utils/key_inheritance.dart'
+    show forgetConfirmedKeyDirs;
 import 'package:solidpod/src/solid/utils/key_operations.dart';
 import 'package:solidpod/src/solid/utils/key_storage.dart';
 import 'package:solidpod/src/solid/utils/misc.dart';
@@ -110,6 +112,7 @@ class KeyManager {
       KeyOperations.clear();
       IndividualKeyManager.clear();
       SharedKeyManager.clear();
+      forgetConfirmedKeyDirs();
 
       debugPrint(
         'KeyManager => clear() completed - all sensitive data cleared',
@@ -130,6 +133,7 @@ class KeyManager {
         KeyOperations.clear();
         IndividualKeyManager.clear();
         SharedKeyManager.clear();
+        forgetConfirmedKeyDirs();
         debugPrint('KeyManager => clear() fallback memory clear succeeded');
       } catch (fallbackError) {
         debugPrint(

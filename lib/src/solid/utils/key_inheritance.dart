@@ -110,6 +110,23 @@ Future<Key?> retrieveEncKey(String resourceUrl, {String? inheritKeyUrl}) async {
   return key;
 }
 
+/// The directories, by URL, that [configureEncKey] has seen exist with a key
+/// of their own this session.
+///
+/// 20261212 gjw Every write that inherits its key from a directory asked the
+/// server whether that directory exists, which cost a round trip of 0.1 to
+/// 0.9 seconds per file: twice a photo in PhotoPod, once for each of its
+/// thumbnails. A directory is now checked once a session. The check is made
+/// again whenever its key is not to be found, as after the directory is
+/// deleted or the user logs out, so a stale entry is never relied on alone.
+
+final Set<String> _confirmedKeyDirs = <String>{};
+
+/// Forget the directories [configureEncKey] has seen, so that each is checked
+/// on the server again the next time it is written into.
+
+void forgetConfirmedKeyDirs() => _confirmedKeyDirs.clear();
+
 /// Configure / set-up the encryption key for a file with URL [fileUrl].
 /// If the encryption key is inherited (as specified by [inheritKeyUrl])
 /// then check whether the corresponding directory exists, and create it
@@ -126,6 +143,12 @@ Future<Key> configureEncKey(String fileUrl, {String? inheritKeyUrl}) async {
     final key = await KeyManager.getIndividualKey(fileUrl);
     assert(key != null);
     return key!;
+  }
+
+  if (_confirmedKeyDirs.contains(inheritKeyUrl)) {
+    final key = await KeyManager.getIndividualKey(inheritKeyUrl);
+    if (key != null) return key;
+    _confirmedKeyDirs.remove(inheritKeyUrl);
   }
 
   switch (await checkResourceStatus(inheritKeyUrl, isFile: false)) {
@@ -163,6 +186,7 @@ Future<Key> configureEncKey(String fileUrl, {String? inheritKeyUrl}) async {
 
   final key = await KeyManager.getIndividualKey(inheritKeyUrl);
   assert(key != null);
+  _confirmedKeyDirs.add(inheritKeyUrl);
   return key!;
 }
 
