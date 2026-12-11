@@ -154,6 +154,7 @@ Stream<List<int>> _fetch({
   // Get the encryption key and IV
 
   Encrypter? encrypter;
+  Key? encKey;
   IV? baseIv;
   bool isLegacyEncryption = false;
   final keyPred = SIIPredicate.encryptionKey.uriRef.value;
@@ -162,7 +163,7 @@ Stream<List<int>> _fetch({
 
   if (map!.containsKey(keyPred)) {
     assert(map.containsKey(ivPred));
-    final encKey = Key.fromBase64(map[keyPred] as String);
+    encKey = Key.fromBase64(map[keyPred] as String);
     baseIv = IV.fromBase64(map[ivPred] as String);
     isLegacyEncryption = !map.containsKey(encVersionPred);
     encrypter = Encrypter(
@@ -187,7 +188,7 @@ Stream<List<int>> _fetch({
         : isLegacyEncryption
         ? _decryptBytesLegacy(encrypter, baseIv!, c)
         : decryptChunk(
-            encrypter: encrypter,
+            key: encKey!,
             baseIv: baseIv!,
             chunkIndex: ind,
             isLast: ind == urls.length - 1,

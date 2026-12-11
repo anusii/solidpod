@@ -57,22 +57,63 @@ Future<String> getEncTTLStr({
   required Key key,
   required IV iv,
   String? inheritKeyFrom,
-}) async {
-  final filePath = await extractResourcePathFromUrl(fileUrl);
-  final triples = {
-    URIRef(fileUrl): {
-      solidTermsNS.ns.withAttr(pathPred): filePath,
-      solidTermsNS.ns.withAttr(ivPred): iv.base64,
-      solidTermsNS.ns.withAttr(inheritKeyPred): ?inheritKeyFrom,
-      solidTermsNS.ns.withAttr(encDataPred): encryptData(fileContent, key, iv),
-      solidTermsNS.ns.withAttr(encVersionPred): encVersion2,
+}) async => encTTLStr(
+  fileUrl: fileUrl,
+  filePath: await extractResourcePathFromUrl(fileUrl),
+  encData: encryptData(fileContent, key, iv),
+  iv: iv,
+  inheritKeyFrom: inheritKeyFrom,
+);
+
+/// Stands in for the ciphertext while the TTL wrapper is serialised; see
+/// [encTTLStr].
+
+const String _encDataPlaceholder = 'solidpodEncryptedDataPlaceholder';
+
+/// The TTL wrapper for [encData], the base64 ciphertext of the file at
+/// [fileUrl], whose POD path is [filePath], encrypted with [iv].
+///
+/// 20261212 gjw The rdf package's serialiser takes about two seconds over a
+/// literal of a few megabytes, as the ciphertext of a phone photo is, which
+/// was most of the time a write took once the encryption itself was quick.
+/// Base64 has nothing in it a Turtle string needs escaped, so the wrapper is
+/// serialised around a short placeholder and the ciphertext put in its
+/// place, which gives the same TTL. Should the placeholder not come out of
+/// the serialiser exactly once, as a plain string, the whole wrapper is
+/// serialised the slow way instead.
+
+String encTTLStr({
+  required String fileUrl,
+  required String filePath,
+  required String encData,
+  required IV iv,
+  String? inheritKeyFrom,
+}) {
+  String serialise(String data) => tripleMapToTurtle(
+    {
+      URIRef(fileUrl): {
+        solidTermsNS.ns.withAttr(pathPred): filePath,
+        solidTermsNS.ns.withAttr(ivPred): iv.base64,
+        solidTermsNS.ns.withAttr(inheritKeyPred): ?inheritKeyFrom,
+        solidTermsNS.ns.withAttr(encDataPred): data,
+        solidTermsNS.ns.withAttr(encVersionPred): encVersion2,
+      },
     },
-  };
+    bindNamespaces: {solidTermsNS.prefix: solidTermsNS.ns},
+  );
 
-  final bindNS = {solidTermsNS.prefix: solidTermsNS.ns};
-
-  return tripleMapToTurtle(triples, bindNamespaces: bindNS);
+  final ttl = serialise(_encDataPlaceholder);
+  const quoted = '"$_encDataPlaceholder"';
+  final at = ttl.indexOf(quoted);
+  if (at < 0 || ttl.indexOf(quoted, at + 1) >= 0 || !_isPlainBase64(encData)) {
+    return serialise(encData);
+  }
+  return ttl.replaceRange(at, at + quoted.length, '"$encData"');
 }
+
+final RegExp _base64 = RegExp(r'^[A-Za-z0-9+/]*={0,2}$');
+
+bool _isPlainBase64(String text) => _base64.hasMatch(text);
 
 /// Encrypt [fileContent] for [fileUrl] into the solidpod TTL wrapper using a
 /// freshly generated random IV.

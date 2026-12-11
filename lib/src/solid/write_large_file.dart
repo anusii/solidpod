@@ -33,7 +33,6 @@ import 'dart:typed_data' show BytesBuilder, Uint8List;
 
 import 'package:flutter/foundation.dart' show debugPrint;
 
-import 'package:encrypter_plus/encrypter_plus.dart';
 import 'package:rdf/rdf.dart' show Namespace, URIRef, Literal;
 import 'package:universal_io/io.dart' show File;
 
@@ -203,13 +202,10 @@ Future<void> _send({
   }
 
   // Encryption key and IV for data chunks
-  Key? encKey;
-  Encrypter? encrypter;
   final baseIv = genRandIV();
-  if (shouldEncrypt || inheritKeyFrom != null) {
-    encKey = genRandIndividualKey();
-    encrypter = Encrypter(AES(encKey, mode: AESMode.gcm));
-  }
+  final encKey = shouldEncrypt || inheritKeyFrom != null
+      ? genRandIndividualKey()
+      : null;
 
   var chunkId = 0;
   final chunkUrls = <String>[];
@@ -226,10 +222,10 @@ Future<void> _send({
     // Create the chunk file
     await createResource(
       chunkUrl,
-      content: encrypter == null
+      content: encKey == null
           ? chunk
           : encryptChunk(
-              encrypter: encrypter,
+              key: encKey,
               baseIv: baseIv,
               chunkIndex: chunkId,
               isLast: false,
@@ -257,13 +253,13 @@ Future<void> _send({
 
   // Rewrite the last chunk with correct auth tag
 
-  if (encrypter != null && lastChunk != null) {
+  if (encKey != null && lastChunk != null) {
     debugPrint('Rewrite the final chunk with correct auth tag');
     // Replace the final chunk file
     await createResource(
       chunkUrls.last,
       content: encryptChunk(
-        encrypter: encrypter,
+        key: encKey,
         baseIv: baseIv,
         chunkIndex: chunkId - 1,
         isLast: true,
@@ -279,8 +275,8 @@ Future<void> _send({
     URIRef(fileUrl): {
       SIIPredicate.dataSize.uriRef: Literal(sentBytes.toString()),
       SIIPredicate.dataChunk.uriRef: {for (final url in chunkUrls) URIRef(url)},
-      if (encrypter != null) ...{
-        SIIPredicate.encryptionKey.uriRef: encKey!.base64,
+      if (encKey != null) ...{
+        SIIPredicate.encryptionKey.uriRef: encKey.base64,
         SIIPredicate.ivB64.uriRef: baseIv.base64,
         SIIPredicate.encryptionVersion.uriRef: encVersion2,
       },

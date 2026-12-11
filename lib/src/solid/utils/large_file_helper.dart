@@ -32,6 +32,8 @@ import 'dart:typed_data' show Uint8List, ByteData, Endian;
 
 import 'package:encrypter_plus/encrypter_plus.dart';
 
+import 'package:solidpod/src/solid/utils/aes_gcm.dart';
+
 // Return the URL of directory storing the chunked data
 // A hidden directory (starts with .) to hide the clutter
 String getChunkDirPath(String remoteFilePath) {
@@ -69,35 +71,34 @@ Uint8List _buildAad(int chunkIndex, bool isLast) {
   return aad.buffer.asUint8List();
 }
 
-// Encrypts a single chunk; returns Bytes (ciphertext + 16-byte GCM tag)
-// `encrypter.encryptBytes` appends the 16-byte GCM tag automatically
+// Encrypts a single chunk with AES-GCM under [key]; returns Bytes
+// (ciphertext + 16-byte GCM tag), as encrypter_plus's GCM did, through the
+// much quicker [gcmEncrypt].
 Uint8List encryptChunk({
-  required Encrypter encrypter,
+  required Key key,
   required IV baseIv,
   required int chunkIndex,
   required bool isLast,
   required List<int> bytes,
-}) => encrypter
-    .encryptBytes(
-      bytes,
-      iv: _deriveChunkIv(baseIv, chunkIndex),
-      associatedData: _buildAad(chunkIndex, isLast),
-    )
-    .bytes;
+}) => gcmEncrypt(
+  bytes,
+  key: key.bytes,
+  iv: _deriveChunkIv(baseIv, chunkIndex).bytes,
+  aad: _buildAad(chunkIndex, isLast),
+);
 
-// Decrypts a chunk and verifies its 16-byte GCM tag & AAD
-// `encrypter.decryptBytes` throws `InvalidCipherTextException`
-// if the ciphertext is tampered, truncated, or reordered.
+// Decrypts a chunk and verifies its 16-byte GCM tag & AAD.
+// [gcmDecrypt] throws if the ciphertext is tampered, truncated, or
+// reordered.
 Uint8List decryptChunk({
-  required Encrypter encrypter,
+  required Key key,
   required IV baseIv,
   required int chunkIndex,
   required bool isLast,
   required Uint8List bytes,
-}) => Uint8List.fromList(
-  encrypter.decryptBytes(
-    Encrypted(bytes),
-    iv: _deriveChunkIv(baseIv, chunkIndex),
-    associatedData: _buildAad(chunkIndex, isLast),
-  ),
+}) => gcmDecrypt(
+  bytes,
+  key: key.bytes,
+  iv: _deriveChunkIv(baseIv, chunkIndex).bytes,
+  aad: _buildAad(chunkIndex, isLast),
 );

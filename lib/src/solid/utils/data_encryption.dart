@@ -29,7 +29,11 @@
 
 library;
 
+import 'dart:convert' show base64, utf8;
+
 import 'package:encrypter_plus/encrypter_plus.dart';
+
+import 'package:solidpod/src/solid/utils/aes_gcm.dart';
 
 // 20261201 dc: the previous default mode SIC/CTR is vulnerable to bit-flipping
 // attacks etc., change it to GCM mode instead.
@@ -37,9 +41,23 @@ import 'package:encrypter_plus/encrypter_plus.dart';
 // AND #Galois/counter_(GCM)
 
 /// Encrypt data using AES with the specified key
+///
+/// GCM goes through [gcmEncrypt], which is many times quicker than
+/// encrypter_plus's and gives the same result; see aes_gcm.dart.
+
 String encryptData(String data, Key key, IV iv, {AESMode mode = AESMode.gcm}) =>
-    Encrypter(AES(key, mode: mode)).encrypt(data, iv: iv).base64;
+    mode == AESMode.gcm
+    ? base64.encode(gcmEncrypt(utf8.encode(data), key: key.bytes, iv: iv.bytes))
+    : Encrypter(AES(key, mode: mode)).encrypt(data, iv: iv).base64;
 
 /// Decrypt a ciphertext value
+///
+/// GCM goes through [gcmDecrypt], as [encryptData] does.
+
 String decryptData(String encData, Key key, IV iv, {required AESMode mode}) =>
-    Encrypter(AES(key, mode: mode)).decrypt(Encrypted.from64(encData), iv: iv);
+    mode == AESMode.gcm
+    ? utf8.decode(
+        gcmDecrypt(base64.decode(encData), key: key.bytes, iv: iv.bytes),
+      )
+    : Encrypter(AES(key, mode: mode))
+          .decrypt(Encrypted.from64(encData), iv: iv);
