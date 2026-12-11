@@ -240,13 +240,17 @@ readEncKeyFile() async {
 }
 
 /// Read file `encryption/ind-keys.ttl' to get encrypted individual keys
-Future<Map<String, IndKeyRecord>> readIndKeyFile() async {
-  final indKeyUrl = await getFileUrl(await getIndKeyPath());
+Future<Map<String, IndKeyRecord>> readIndKeyFile() async => parseIndKeyFile(
+  utf8.decode(await getResource(await getFileUrl(await getIndKeyPath()))),
+);
+
+/// Parse [content], the text of file `encryption/ind-keys.ttl', into the
+/// encrypted individual keys it holds, keyed by the URL of each resource.
+
+Future<Map<String, IndKeyRecord>> parseIndKeyFile(String content) async {
   final indKeyMap = <String, IndKeyRecord>{};
 
-  final tripleMap = turtleToTripleMap(
-    utf8.decode(await getResource(indKeyUrl)),
-  );
+  final tripleMap = turtleToTripleMap(content);
 
   dynamic getVal(Map<String, dynamic> map, String pred) =>
       map[getPredicateUrl(pred)];

@@ -29,18 +29,33 @@
 library;
 
 import 'dart:async' show Completer;
+import 'dart:convert' show utf8;
 
 import 'package:flutter/foundation.dart' show debugPrint;
 
 import 'package:encrypter_plus/encrypter_plus.dart';
 
 import 'package:solidpod/src/solid/api/rest_api.dart';
+import 'package:solidpod/src/solid/utils/conditional_change.dart';
 import 'package:solidpod/src/solid/utils/data_encryption.dart';
 import 'package:solidpod/src/solid/utils/get_url_helper.dart';
 import 'package:solidpod/src/solid/utils/key_helper.dart';
 import 'package:solidpod/src/solid/utils/misc.dart';
+import 'package:solidpod/src/solid/utils/pod_paths.dart' show getIndKeyPath;
 
 /// Manages individual encryption keys for resources.
+///
+/// 20261212 gjw Every individual key lives in one file on the POD, which each
+/// device reads once and keeps in memory. Each change used to write that
+/// whole copy back, so when two devices added photos in the same session the
+/// one that wrote last dropped the keys the other had added, leaving its
+/// files unreadable for good. A change is now written only over the version
+/// of the file this device last read (If-Match on its entity tag). When the
+/// server refuses because another device has changed it since, the file is
+/// read afresh, the change made again on that copy, and written once more.
+/// A key missing from the copy in memory is looked for on the server again,
+/// no more than once every few seconds, so that files another device has
+/// added can be read too.
 
 class IndividualKeyManager {
   // URL of the file with encrypted individual keys.
@@ -52,12 +67,31 @@ class IndividualKeyManager {
 
   static Map<String, IndKeyRecord>? _indKeyMap;
 
+  // The entity tag of the key file as this device last read or wrote it, or
+  // null when that is not known, in which case the file is read again before
+  // it is next changed.
+
+  static String? _indKeyETag;
+
+  // When the key file was last read, and how long to wait before reading it
+  // again to look for a key that is missing from it.
+
+  static DateTime? _readAt;
+
+  static const Duration _rereadAfter = Duration(seconds: 5);
+
+  // How many times a change is tried before giving up, should other devices
+  // keep changing the key file in between.
+
+  static const int _maxAttempts = 5;
+
   // Serialises changes to the key file. Every change rewrites the file in
   // full, so two overlapping changes would race: the later PUT could land
   // first and be overwritten by an earlier, smaller snapshot of the map,
   // losing a key and with it the ability to decrypt the file it belongs to.
   // Holding this chain across both the in-memory update and the upload keeps
-  // each upload a superset of the one before.
+  // each upload a superset of the one before. Changes made by other devices
+  // are dealt with through the entity tag; see [_change].
 
   static Future<void> _keyFileLock = Future<void>.value();
 
@@ -71,6 +105,8 @@ class IndividualKeyManager {
   static void clear() {
     _indKeyUrl = null;
     _indKeyMap = null;
+    _indKeyETag = null;
+    _readAt = null;
     _loadInProgress = null;
   }
 
@@ -86,9 +122,7 @@ class IndividualKeyManager {
       return pending;
     }
 
-    final load = readIndKeyFile().then((map) {
-      _indKeyMap = map;
-    });
+    final load = _read();
 
     _loadInProgress = load;
 
@@ -101,6 +135,43 @@ class IndividualKeyManager {
     }
   }
 
+  // Read the key file from the server, with its entity tag. With [ifChanged]
+  // it is read only if it has changed since it was last read, and the result
+  // says whether it had.
+
+  static Future<bool> _read({bool ifChanged = false}) async {
+    _indKeyUrl ??= await getFileUrl(await getIndKeyPath());
+    final read = await getResourceTagged(
+      _indKeyUrl!,
+      ifNoneMatch: ifChanged ? _indKeyETag : null,
+    );
+    _readAt = DateTime.now();
+    if (read.notModified) return false;
+    _indKeyMap = await parseIndKeyFile(utf8.decode(read.body!));
+    _indKeyETag = read.etag;
+    return true;
+  }
+
+  // Read the key file again if it has changed on the server and has not been
+  // read in the last few seconds, as when a key is not found in it. Returns
+  // whether anything new was read.
+
+  static Future<bool> _rereadIfStale() async {
+    var changed = false;
+    await _withKeyFileLock(() async {
+      final readAt = _readAt;
+      if (readAt != null && DateTime.now().difference(readAt) < _rereadAfter) {
+        return;
+      }
+      try {
+        changed = await _read(ifChanged: _indKeyMap != null);
+      } on Object catch (e) {
+        debugPrint('IndividualKeyManager: could not reread the key file: $e');
+      }
+    });
+    return changed;
+  }
+
   /// Run [action] with exclusive access to the key file.
 
   static Future<void> _withKeyFileLock(Future<void> Function() action) {
@@ -111,22 +182,95 @@ class IndividualKeyManager {
     return previous.then((_) => action()).whenComplete(done.complete);
   }
 
+  // Make a change to the key file: [apply] it to the copy in memory, and
+  // write that back only if nobody has changed the file since this device
+  // last read or wrote it. If somebody has, read it afresh, [apply] the
+  // change to that, and try again. [apply] says whether it changed anything;
+  // when it did not, nothing is written.
+
+  static Future<void> _change(
+    bool Function(Map<String, IndKeyRecord> map) apply,
+  ) => _withKeyFileLock(() async {
+    try {
+      await _tryChange(apply);
+    } on Object {
+      // The copy in memory may now hold a change the server never got, so
+      // it is read afresh before it is relied on again.
+
+      _indKeyMap = null;
+      _indKeyETag = null;
+      rethrow;
+    }
+  });
+
+  // Whether the server has been seen not to give the entity tag of what it
+  // stores, which is said once.
+
+  static bool _reportedNoETag = false;
+
+  static Future<void> _tryChange(
+    bool Function(Map<String, IndKeyRecord> map) apply,
+  ) async {
+    final map = _indKeyMap;
+    final now = await changeIfUnchanged<Map<String, IndKeyRecord>>(
+      current: map == null ? null : (state: map, etag: _indKeyETag),
+      read: () async {
+        await _read();
+        return (state: _indKeyMap!, etag: _indKeyETag);
+      },
+      apply: apply,
+
+      // Use full PUT overwrite instead of SPARQL PATCH — CSS servers may
+      // accept the PATCH request (HTTP 200) without actually persisting the
+      // triples.
+      write: (state, ifMatch) async => putResourceIfMatch(
+        _indKeyUrl ??= await getFileUrl(await getIndKeyPath()),
+        await genIndKeyTTLStr(_indKeyUrl!, state),
+        ifMatch: ifMatch,
+      ),
+      maxAttempts: _maxAttempts,
+      onConflict: (attempt) => debugPrint(
+        'IndividualKeyManager: the key file was changed elsewhere; making '
+        'the change again on the latest copy (attempt $attempt)',
+      ),
+    );
+    _indKeyMap = now.state;
+
+    // Where the server does not say which version it now holds, the file is
+    // read again before the next change.
+
+    _indKeyETag = now.etag;
+    if (now.etag == null && !_reportedNoETag) {
+      _reportedNoETag = true;
+      debugPrint(
+        'IndividualKeyManager: the server gave no entity tag for the key '
+        'file it stored, so it is read again before each change',
+      );
+    }
+  }
+
   /// Generate the content of indKeyFile and save it (on server).
+  ///
+  /// This replaces the file whatever is in it, as setting it up does. Use
+  /// [_change] for a change to the keys already there.
 
   static Future<void> saveIndividualKeys(
     Map<String, IndKeyRecord>? indKeyMap,
   ) async {
     _indKeyUrl ??= await getFileUrl(await getIndKeyPath());
 
-    await createResource(
+    final result = await putResourceIfMatch(
       _indKeyUrl!,
-      content: await genIndKeyTTLStr(_indKeyUrl!, indKeyMap),
+      await genIndKeyTTLStr(_indKeyUrl!, indKeyMap),
     );
+    _indKeyETag = result.etag;
   }
 
   /// Retrieve the (decrypted) individual key for an existing resource.
   ///
-  /// Return null if the corresponding key does not exist.
+  /// Return null if the corresponding key does not exist. A key not in the
+  /// copy of the key file in memory is looked for on the server, in case
+  /// another device has added it since.
 
   static Future<Key?> getIndividualKey(
     String resourceUrl,
@@ -138,7 +282,8 @@ class IndividualKeyManager {
 
     assert(_indKeyMap != null);
 
-    if (!_indKeyMap!.containsKey(resourceUrl)) {
+    if (!_indKeyMap!.containsKey(resourceUrl) &&
+        !(await _rereadIfStale() && _indKeyMap!.containsKey(resourceUrl))) {
       // Key not in own key map — allow caller to fall back to shared key map.
       return null;
     }
@@ -146,19 +291,20 @@ class IndividualKeyManager {
     final record = _indKeyMap![resourceUrl];
     assert(record != null);
 
-    if (record!.key == null) {
-      record.key = Key.fromBase64(
-        decryptData(
-          record.encKeyBase64,
-          masterKey,
-          IV.fromBase64(record.ivBase64),
-          mode: AESMode.sic,
-        ),
-      );
-      _indKeyMap![resourceUrl] = record;
-    }
+    record!.key ??= _decrypt(record, masterKey);
     return record.key!;
   }
+
+  // The individual key in [record], decrypted with [masterKey].
+
+  static Key _decrypt(IndKeyRecord record, Key masterKey) => Key.fromBase64(
+    decryptData(
+      record.encKeyBase64,
+      masterKey,
+      IV.fromBase64(record.ivBase64),
+      mode: AESMode.sic,
+    ),
+  );
 
   /// Add the (encrypted) individual key for file.
 
@@ -195,37 +341,29 @@ class IndividualKeyManager {
       return;
     }
 
-    await _withKeyFileLock(() async {
-      if (_indKeyMap == null) {
-        await loadIndividualKeys();
-      }
-      assert(_indKeyMap != null);
+    final records = <String, IndKeyRecord>{};
+    for (final entry in indKeys.entries) {
+      final resourcePath = entry.key;
+      final resourceUrl = await (isFile ? getFileUrl : getDirUrl)(resourcePath);
 
-      for (final entry in indKeys.entries) {
-        final resourcePath = entry.key;
-        final resourceUrl = await (isFile ? getFileUrl : getDirUrl)(
-          resourcePath,
-        );
+      final iv = genRandIV();
+      final encIndKey = encryptData(
+        entry.value.base64,
+        masterKey,
+        iv,
+        mode: AESMode.sic,
+      );
 
-        final iv = genRandIV();
-        final encIndKey = encryptData(
-          entry.value.base64,
-          masterKey,
-          iv,
-          mode: AESMode.sic,
-        );
+      records[resourceUrl] = IndKeyRecord(
+        resourcePath: resourcePath,
+        encKeyBase64: encIndKey,
+        ivBase64: iv.base64,
+      )..key = entry.value;
+    }
 
-        _indKeyMap![resourceUrl] = IndKeyRecord(
-          resourcePath: resourcePath,
-          encKeyBase64: encIndKey,
-          ivBase64: iv.base64,
-        )..key = entry.value;
-      }
-
-      // Use full PUT overwrite instead of SPARQL PATCH — CSS servers may
-      // accept the PATCH request (HTTP 200) without actually persisting the
-      // triples.
-      await saveIndividualKeys(_indKeyMap);
+    await _change((map) {
+      map.addAll(records);
+      return true;
     });
   }
 
@@ -248,25 +386,14 @@ class IndividualKeyManager {
   }) async {
     final resourceUrl = await (isFile ? getFileUrl : getDirUrl)(resourcePath);
 
-    await _withKeyFileLock(() async {
-      if (_indKeyMap == null) {
-        await loadIndividualKeys();
-      }
-      assert(_indKeyMap != null);
+    var removed = false;
+    await _change((map) => removed = map.remove(resourceUrl) != null);
 
-      if (_indKeyMap!.containsKey(resourceUrl)) {
-        _indKeyMap!.remove(resourceUrl);
-
-        // Use full PUT overwrite instead of SPARQL PATCH.
-        await saveIndividualKeys(_indKeyMap);
-
-        debugPrint('Deleted individual key for $resourcePath');
-      } else {
-        debugPrint(
-          'Individual key for "$resourcePath" does not exist, do nothing.',
-        );
-      }
-    });
+    debugPrint(
+      removed
+          ? 'Deleted individual key for $resourcePath'
+          : 'Individual key for "$resourcePath" does not exist, do nothing.',
+    );
   }
 
   /// Re-encrypt all individual keys with a new master key.
@@ -275,40 +402,28 @@ class IndividualKeyManager {
     Key oldMasterKey,
     Key newMasterKey,
   ) async {
-    if (_indKeyMap == null) {
-      await loadIndividualKeys();
-    }
-
-    assert(_indKeyMap != null);
-
-    if (_indKeyMap!.isNotEmpty) {
-      for (final entry in _indKeyMap!.entries) {
-        final resourceUrl = entry.key;
-        final record = entry.value;
-
+    await _change((map) {
+      for (final record in map.values) {
         // Decrypt with old key
-        record.key ??= await getIndividualKey(resourceUrl, oldMasterKey);
+
+        final indKey = record.key ??= _decrypt(record, oldMasterKey);
 
         // Encrypt with new key
-        final iv = genRandIV();
-        final indKey = record.key;
-        assert(indKey != null);
 
+        final iv = genRandIV();
         record.ivBase64 = iv.base64;
         record.encKeyBase64 = encryptData(
-          indKey!.base64,
+          indKey.base64,
           newMasterKey,
           iv,
           mode: AESMode.sic,
         );
-
-        _indKeyMap![resourceUrl] = record;
       }
-    }
 
-    // Save the re-encrypted keys.
+      // Save the re-encrypted keys, even when there are none.
 
-    await saveIndividualKeys(_indKeyMap);
+      return true;
+    });
   }
 
   /// Clear decrypted keys from memory.

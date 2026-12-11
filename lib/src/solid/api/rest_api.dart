@@ -658,6 +658,118 @@ Future<Uint8List> getResource(String resourceUrl) async {
   }
 }
 
+/// A resource as read by [getResourceTagged]: its [body], and the [etag]
+/// the server gave this version of it, or [notModified] when it is still
+/// the version asked about, in which case there is no body.
+
+typedef TaggedResource = ({Uint8List? body, String? etag, bool notModified});
+
+/// The strong entity tag in [etag], or null when there is none, or it is
+/// weak and so cannot be used with If-Match.
+
+String? strongETag(String? etag) =>
+    etag == null || etag.isEmpty || etag.startsWith('W/') ? null : etag;
+
+/// Read the resource at [resourceUrl] along with its entity tag, so that a
+/// later change to it can be made conditional on nobody else having changed
+/// it since; see [putResourceIfMatch].
+///
+/// With [ifNoneMatch], a resource still at that version is not sent again:
+/// the result says it is [TaggedResource.notModified] instead.
+///
+/// Throws [ResourceNotExistException] on 404 and [AccessForbiddenException]
+/// on 403, as [getResource] does.
+
+Future<TaggedResource> getResourceTagged(
+  String resourceUrl, {
+  String? ifNoneMatch,
+}) async {
+  final (:accessToken, :dPopToken) = await getTokensForResource(
+    resourceUrl,
+    'GET',
+  );
+
+  final response = await podHttpClient.get(
+    Uri.parse(resourceUrl),
+    headers: <String, String>{
+      'Accept': '*/*',
+      'Authorization': 'DPoP $accessToken',
+      'Connection': 'keep-alive',
+      'DPoP': dPopToken,
+      ...noHttpCacheHeaders,
+      'If-None-Match': ?ifNoneMatch,
+    },
+  );
+
+  switch (response.statusCode) {
+    case 200:
+      return (
+        body: response.bodyBytes,
+        etag: strongETag(response.headers['etag']),
+        notModified: false,
+      );
+    case 304:
+      return (body: null, etag: ifNoneMatch, notModified: true);
+    case 404:
+      throw ResourceNotExistException('$resourceUrl does not exist');
+    case 403:
+      throw AccessForbiddenException('Access to $resourceUrl is not allowed');
+    default:
+      throw Exception(
+        'Failed to get resource $resourceUrl (HTTP ${response.statusCode})',
+      );
+  }
+}
+
+/// Replace the resource at [resourceUrl] with [content], but with [ifMatch]
+/// only if it is still at that version, as [getResourceTagged] reported it.
+///
+/// Returns whether the write was refused because somebody else changed the
+/// resource first, in which case nothing was written, and otherwise the
+/// entity tag of the version written, where the server gives one.
+
+Future<({bool conflict, String? etag})> putResourceIfMatch(
+  String resourceUrl,
+  String content, {
+  String? ifMatch,
+  ResourceContentType contentType = ResourceContentType.turtleText,
+}) async {
+  final (:accessToken, :dPopToken) = await getTokensForResource(
+    resourceUrl,
+    'PUT',
+  );
+  final body = utf8.encode(content);
+
+  final response = await podHttpClient.put(
+    Uri.parse(resourceUrl),
+    headers: <String, String>{
+      'Accept': '*/*',
+      'Authorization': 'DPoP $accessToken',
+      'Connection': 'keep-alive',
+      'Content-Type': contentType.value,
+      'Content-Length': body.length.toString(),
+      'DPoP': dPopToken,
+      'If-Match': ?ifMatch,
+    },
+    body: body,
+  );
+
+  if ([200, 201, 204, 205].contains(response.statusCode)) {
+    return (conflict: false, etag: strongETag(response.headers['etag']));
+  }
+  if (response.statusCode == 412) return (conflict: true, etag: null);
+  if (response.statusCode == 403) {
+    throw AccessForbiddenException(
+      'Permission denied (HTTP 403) writing "$resourceUrl".',
+    );
+  }
+  throw Exception(
+    'Failed to write resource!'
+    '\nURL: $resourceUrl'
+    '\nERROR: ${response.body}',
+  );
+}
+
 /// Get the list of sub-containers and files in a container
 /// Adapted from getContainerList() in
 /// gurriny/indi/lib/models/common/rest_api.dart
